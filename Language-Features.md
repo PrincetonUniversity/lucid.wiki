@@ -74,6 +74,8 @@ A size may have three forms:
 
 If a size is omitted, it usually defaults to `<<32>>`. However, note that integer values typically do not need sizes; e.g. `int<<16>> x = 3` will store a 16-bit representation of 3 in `x`.
 
+Sizes can be turned into regular integers using the special operator `size_to_int`, e.g. `size_to_int(a)` returns an integer whose value is the same as `a`. The reverse operation is not possible, since integers may be dynamic and sizes must be known at compile time.
+
 ### Size declarations
 Lucid allows users to declare size variables at top level. There are two ways of doing this:
 * Constant size declarations have the form `size foo = ...;`, where `...` is any valid size.
@@ -130,8 +132,11 @@ The following types and associated values exist in Lucid:
 * `group`: Multicast groups
 * `Array.t<<size>>`: Arrays of `size`-bit integers
 * `Counter.t<<size>>`: Counter containing a `size`-bit value
-* `{type1 label1; ...; typeN labelN}`: Ordered records; each label is a string. This example record type has fields `label1` through `labelN` of types `type1` through `typeN`, respectively.
+* `{type1 label1; ...; typeN labelN}`: Ordered records.
 * `type[size]`: A vector of length `size` containing values of type `type`.
+
+### Global types
+A type is _global_ if it is Array.t or Counter.t, or if it contains a global type.
 
 ### Polymorphic types and sizes
 If the user doesn't wish to type out a type, or wishes to write a polymorphic function, they may either use the `auto` keyword or type a polymorphic identifier instead of a regular type. These identifiers begin with a tick ' (e.g. `'a`, `'foo`), and represent a "hole" that the typechecker will attempt to fill automatically. For example: `'a x = true;` is equivalent to writing `bool x = true;`, since the typechecker will infer that `x` must be a boolean.
@@ -140,10 +145,35 @@ This strategy may also be applied to sizes: for example, `int<<'a>> x = 10<<16>>
 
 If polymorphic types or sizes are used in a function declaration, and the typechecker determines that they may take any value, the function itself is called _polymorphic_ and may be applied to any types which match the declaration. For example, the definition `fun int<<'a>> add1(int<<'a>> x) { return x + 1; }` creates a polymorphic function `add1` which may be applied to integers of _any_ size.
 
+## User Types
+Lucid allows users to define their own types to facilitate abstraction and code re-use. For examples of creating and using a type, see [here](https://github.com/PrincetonUniversity/dpt/blob/master/examples/interp_tests/user_types.dpt). This is done with the syntax `type foo = ...`, where `...` is any valid type. Record types _must_ be defined this way before they are used.
+
+Users may also define constructors, using the syntax `constr <type> foo(<args>) = <expression>`. Constructors are necessary for creating new instances of global types. Once a constructor is defined, it may be used to create a global value just like a builtin constructor: `global my_type x = constr_name(<<args>>)`.
+
 ## Groups
 Multicast groups are sets of ports which are used in the `generate_ports` statement. There are two ways to define a multicast group:
 * The expression `{0,4,7}` specifies a group value with the entries 0, 4 and 7. Any number of entries are allowed, but all entries must be constant integers (i.e. the syntax `{0, 4, port_id}` is not allowed)
 * The expression `flood x` takes an integer `x` and generates a group corresponding to every port _except_ x. Unlike group value expressions, `x` is allowed to be computed dynamically (i.e. `flood port_id` is allowed).
+
+## Records
+Lucid permits users to declare ordered records using the syntax `{type1 label1; ...; typeN labelN}`. Each record is a collection of fields indexed by several strings (or _labels_). The example syntax above has fields `label1` through `labelN` of types `type1` through `typeN`, respectively. If any entries are global, their relative order is equal to their declaration order.
+
+Record values may be created from scratch by supplying values for each field, with the syntax `{label1 = exp1; ...; labelN = expN}`. If `foo` is a record value, the syntax `{foo with label3 = exp3'; label4 = exp4'}` will create a new record which has the same entries as `foo`, except that `label3` now maps to `exp3'` and similarly for `label4`.
+
+Records are immutable; there is no way to modify the fields of an existing record.
+
+The fields of a record may be projected using the `#` operator; for example, `foo#label2` retrieves the field of `foo` corresponding to `label2`.
+
+## Vectors and Loops
+Lucid permits users to declare fixed-length vectors using the syntax `<type>[<size>]`; for example, `int[4]` is type of vectors of length 4 whose entries are `int`s. Any valid size expression may be used, including size variables and polymorphic sizes (e.g. `int['a]`).
+
+Vectors of a known size may be created by writing a vector value directly, e.g. `[0; 3; 5; 7]` creates a vector of type `int[4]`. Vectors of any size may be created with a comprehension, using the syntax `[exp for var < size]`. This creates a vector of length `size`, where each entry is obtained by evaluating `exp` with the variable `var` set to the current index. Like records, vectors are immutable.
+
+Vector entries may be accessed with the syntax `v[idx]` to retrieve the value corresponding to `idx` from vector `v`, where `idx` is a _size_ (not just any integer). However, in order to ensure there are no out-of-bounds errors, the compiler must be able to statically determine that `idx` is a valid index. Currently, this means one of two things is true:
+* `v` has known length and `idx` is a constant integer, or
+* `idx` was bound using the syntax `idx < size` as part of a loop or comprehension, where `size` is the length of `v`.
+
+Lucid programs may contain for loops using the following syntax: `for (var < size) { ... }`. This will execute the body of the loop `size` times, with the size `var` bound to 0 in the first iteration, then 1, etc. Recall that `var` may be turned into an integer using the `size_to_int` operator, which may be useful if the user wishes to e.g. test if this is the first iteration or not.
 
 ## Operators
 Lucid contains the following operators:
@@ -192,29 +222,3 @@ Modules may also specify an interface, which is a more abstract list of some or 
 Most interface entries are the same as the corresponding declaration, except with the body removed. Some exceptions:
 * Global type declarations may optionally hide the list of labels for that type, in which case users will be unable to directly access those labels from outside the module. If the list of labels remains, then users can use the projection operator as usual.
 * Function declarations in an interface must be annotated with all relevant ordering information, including the start and endpoints (likely in terms of the arguments). These constraints must provide a total order between all global arguments to the function, and may include the constraints `start <= x` and `end y`. The latter constraints mean that the function will expect the global object x to be unused before it executes, and ends having consumed all global arguments through y (inclusive). If the function does not consume any global arguments, then starting and ending constraints should (and must) be omitted.
-
-## User Types
-Lucid allows users to define their own types for globals to facilitate abstraction and code re-use. For examples of creating and using a global type, see [here](https://github.com/PrincetonUniversity/dpt/blob/master/examples/interp_tests/user_types.dpt).
-
-Global types have several _fields_, which may be globals (e.g. arrays, counters, or existing user-defined types), or constant non-global types (integers, boolean). The linked example has three fields: an array, a counter, and an integer. Fields with a global type must respect declaration order, so whenever a value of type safe_array is used, the array field must be accessed before the counter field. Field names must be globally unique (i.e. no two types anywhere in the program can have a field with the same name).
-
-In order to actually create values of these types, you must define one or more constructors, which begin with the `constr` keyword. Each constructor specifies what its return type is, and any arguments that it takes. The body of the constructor is a sequence of declarations which initialize the fields of the return type in order.
-
-Once a constructor is defined, it may be used to create a global value just like a builtin constructor: `global my_type x = constr_name(<<args>>)`.
-
-Note that when defining global types and constructors, any size parameters (the things in the << >> after the global type) must _not_ be prefixed with a tick. This is a technical implementation restriction and may be removed later on.
-
-Finally, values of a user-defined type may be used by projecting their fields. The projection operator is `#`, so `foo#bar` means "get the field named `bar` from variable `foo`.
-
-### Dynamic construction
-Although most user types must be created in a global declaration using a constructor, there is an exception for user types which do not contain any global types (for example, `global type foo<<a>> = { int x; int<<a>> y; }`). Values of such types may be created dynamically, as normal expressions, using the syntax `{ label1 = <exp>; label2 = <exp>; ... labeln = <exp>}` (the final semicolon may be omitted). 
-
-Values of such types may also be constructed from existing values of that type using a special "with" syntax: `{ e with label1 = <exp1>; label2 = <exp2> }` creates a new value which is identical to e but with label1 set to exp1 and label2 set to exp2. Other labels in the type are unchanged. 
-
-For example, the program
-```
-foo<<16>> f1 = { x = 5; y = 7 };
-foo<<16>> f2 = { f1 with y = 12 };
-printf("%d, %d, %d, %d", f1#x, f1#y, f2#x, f2#y);
-```
-will print "5, 7, 5, 12"
