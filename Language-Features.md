@@ -111,6 +111,7 @@ The valid patterns are:
 * Integers: An integer (e.g. `10` or `0b1010`). Integers match this pattern only if they have the exact listed value.
 * Wildcard: An underscore (`_`). Integers always match this pattern.
 * Bitstring: A string of bits where some bits are replaced with an asterisk, e.g. `0b00*0` or `0b**10`. Integers match this pattern if they have the same non-asterisk bits.
+* Variable: A constant or symbolic variable. Integers match this pattern if they have the same value as the variable. Using local variables in patterns is not supported.
 
 The match statement executes the first branch where ALL components of the pattern match the corresponding input integer. If no branch matches, the program will error.
 
@@ -222,3 +223,7 @@ Modules may also specify an interface, which is a more abstract list of some or 
 Most interface entries are the same as the corresponding declaration, except with the body removed. Some exceptions:
 * Global type declarations may optionally hide the list of labels for that type, in which case users will be unable to directly access those labels from outside the module. If the list of labels remains, then users can use the projection operator as usual.
 * Function declarations in an interface must be annotated with all relevant ordering information, including the start and endpoints (likely in terms of the arguments). These constraints must provide a total order between all global arguments to the function, and may include the constraints `start <= x` and `end y`. The latter constraints mean that the function will expect the global object x to be unused before it executes, and ends having consumed all global arguments through y (inclusive). If the function does not consume any global arguments, then starting and ending constraints should (and must) be omitted.
+
+### Module aliasing
+If two modules have the same interface, Lucid allows users to select between them at compile time, using the syntax
+`module Foo = Bar if b else Baz`. Here, `b` must be a symbolic or constant boolean. If `b` is true, then module `Foo` will be treated as identical to `Bar`; otherwise, `Foo` will be the same as `Baz`.
