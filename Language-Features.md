@@ -36,7 +36,7 @@ Under the hood, each handler operates in a single pass through the switch's pack
 ## Globals and ordering
 
 ### Globals
-Globals (also known as global variables) represent mutable state stored in the registers of the packet processing pipeline. Global declarations have the form `global <ty> foo = <constructor>(<args>)`. Currently there are two builtin global types, Arrays and Counters. However, users can also define their own global types (see the User Types section of this document).
+Globals (also known as global variables) represent mutable state stored in the registers of the packet processing pipeline. Global declarations have the form `global <ty> foo = <constructor>(<args>)`. Currently there are three builtin global types: Arrays, Paired Arrays, and Counters. However, users can also define their own global types (see the User Types section of this document).
 
 ### Arrays
 The declaration `global Array.t<<size>> arr = Array.create(length)` declares a new array with `length` entries, each of which is a `size`-bit integer. Arrays of non-integer types are not supported. The following builtin Array operations exist:
@@ -46,6 +46,12 @@ The declaration `global Array.t<<size>> arr = Array.create(length)` declares a n
 * `Array.getm(arr, idx, getop, getarg)` is like `Array.get`, but applies the memop `getop` to the stored value before returning it, using `getarg` as the second argument.
 * `Array.setm(arr, idx, setop, setarg)` is like `Array.set`, but applies the memop `setop` to the stored value and stores the result, using `setarg` as the second argument.
 * `Array.update(arr, idx, getop, getarg, setop, setarg)` combines `Array.getm` and `Array.setm`: if the stored valued is `v`, it returns `getop(v, getarg)` and replaces `v` with the result of `setop(v, setarg)`.
+* `Array.update_complex(arr, idx, memop, arg1, arg2, default)` is similar to `Array.update`, but takes a three-argument memop instead of 2 two-argument memops. For full details, see the section on memops.
+
+### Counters
+The declaration `global PairArray.t<<size>> arr = PairArray.create(init)` declares a new paired array of length `init`, which contains two values of size `size` at each index. There is only one operation on paired arrays:
+
+* `PairArray.update(arr, idx, memop, arg1, arg2, default)` takes a 4-argument memop and applies it to the values stored in the array at `idx`, along with local values `arg1` and `arg2`. `default` is the value to return if the memop does not return a value.
 
 ### Counters
 The declaration `global Counter<<size>> counter = Counter.create(init)` declares a new counter, whose value has size `size` and has initial value `init`. Counters have only a single operation:
@@ -90,14 +96,52 @@ x + y; // Type error: size a is not considered the same as 16!
 ```
 
 ## Memops
-Memops (**Mem**ory **Op**erations) are special functions designed to fit into a single stateful ALU. They are declared using the syntax `memop foo(type1 id1, type2 id2) { ... }`. Note that memops cannot be called directly, and exist only to be used as arguments to Array operations.
+Memops (**Mem**ory **Op**erations) are special functions designed to fit into a single stateful ALU. They are declared using the syntax `memop foo(int<<'a>> id1, int<<'a>> id2, ...) { ... }`. Note that memops cannot be called directly, and exist only to be used as arguments to Array operations.
 
-Memops have several syntactic restrictions to ensure that they can fit into an ALU:
-* They always take exactly two arguments: the first is the value stored in the array, and the second is provided by the call to the array operation.
-* The return type must be the same as the type of the first input.
-* The body must be either a single return statement, or an if statement where the branches each contain a single return statement.
-* Each return statement may only use each argument once, and may only use the + and - binary operations.
-* The conditional of the if may only use each argument once, and may only use the +, -, <, and > operations.
+Memops have several syntactic restrictions to ensure that they can fit into an ALU. Each memop takes either 2, 3, or 4 arguments, and the number of arguments determines the restrictions on the body. In all memops, only the following operations are allowed: +, -, &, |, =, !=, <, >, &&, ||, !
+
+### Two-argument memops
+The simplest kind of memop are used as parameters to `Array.update`, and take two arguments. The first argument is the value of the array cell, and the second is a local variable passed in as an argument to `Array.update`. Two-argument memops have two forms: a single return statement, or a single if statement with a single return in each branch. They have the additional restriction that each expression may use `memval` and `localval` at most once each.
+```
+  memop foo(int memval, int localval) { 
+    return <e>;
+  }
+```
+
+```
+  memop foo(int memval, int localval) { 
+    if (<e>) then { return <e>; } else { return <e>; }
+  }
+```
+
+### Four-argument memops
+The most general type of memop is used for accessing paired arrays via `PairArray.update`, and takes four arguments: the first two are the values at the array index, and the second two are local values passed as additional arguments to `PairArray.update`. It also has two built-in variables named `cell1` and `cell2`; the final value of these variables will be written back to the first and second cells at the array index, respectively. Four-argument memops should always have the following form, except for omissions described in the comments:
+```
+Memop foo(int memval1, int memval2, int localval1, int localval2) {
+  bool b1 = <boolexp>; // May be omitted
+  bool b2 = <boolexp>; // May be omitted 
+
+  // May be omitted entirely, or just the else branch may be omitted
+    if (<cond>) { cell1 = <return_exp> } else 
+  { if (<cond>) { cell1 = <return_exp> }
+  
+  // May be omitted entirely, or just the else branch may be omitted
+    if (<cond>) { cell2 = <return_exp> } else 
+  { if (<cond>) { cell2 = <return_exp> }
+
+  // May be omitted. No else branch is permitted
+  If (<cond>) { return <local_exp> }
+  // Default return value is passed as a parameter to PairArray.update
+}
+```
+Each expression type may only use one of `memval1` and `memval2`, and only once. The same is true for `localval1` and `localval2`. The different kinds of expression are:
+- <boolexp>: A comparison
+- <return_exp>: An arithmetic operation 
+- <cond>: A boolean combination of `b1` and `b2`.
+- <local_exp>: May either be <return_exp>, or the single variable `cell1` or `cell2`.
+
+### Three-argument memops
+Three-argument memops are used as arguments to `Array.update_complex`. They are more general than two-argument memops, and take three arguments: the value of the array cell, and two local variables. Their bodies are identical to those of four-argument memops, except that the `memval2` argument does not appear and hence may not be used. The value assigned to `cell1` will be written back to the array at the index; the value of `cell2` is ignored, except that it may be returned in the final return statement.
 
 ## Functions
 Functions in Lucid are declared using the syntax `fun rty foo(type1 idN, ..., typeN idN) { ... }`, which declares a function `foo` with return type `rty`. Functions may contain arbitrary statements in their bodies. Functions may also be polymorphic; see the section "Polymorphic types and sizes" for more details.
