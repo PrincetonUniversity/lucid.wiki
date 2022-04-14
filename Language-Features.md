@@ -233,7 +233,7 @@ Lucid contains the following operators:
 * &&, ||, !: Boolean operations.
 * ^: Integer concatenation. `x ^ y` is an integer containing all of `x`'s bits followed by all of `y`'s bits.
 * (int<<size>>): Casting. `(int<<size>>)x` casts the integer `x` to have `size` bits.
-* [m:n]: Integer slicing. `x[m:n]` slices returns the integer formed from the mth through nth bits (both inclusive) of the integer `x`. m and n must be sizes where `m` must be less than the size of `x`, and `n` must be "obviously less than" `m`. This means that either `m` and `n` are both constant integers, or `m` has the form `n + k` for some size `k`.
+* [m:n]: Integer slicing. `x[m:n]` slices returns the integer formed from the mth through nth bits (both inclusive) of the integer `x`, where m and n are sizes. `m` must be less than the size of `x`, and `n` must be "obviously less than" `m`. This means that either `m` and `n` are both constant integers, or `m` has the form `n + k` for some size `k`.
 
 ## Builtin variables
 Lucid currently has several builtin variables. There are two kinds: global builtins have the same value throughout a program (though they may vary if the same program is run on multiple switches), while local builtins are bound at the beginning of each handler.
