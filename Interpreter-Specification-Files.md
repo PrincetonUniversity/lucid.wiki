@@ -33,6 +33,9 @@ The same as "random delay range", but for events generated at other switches. No
 ### "random seed"
 A seed for the random number generator. If none is provided, the simulator will generate one based on the current time.
 
+### "python path"
+A path to your Python installation's `libpython3.*.dylib` file, e.g. `"/Users/[you]/opt/anaconda3/lib/libpython3.9.dylib"`. Lucid will attempt to locate this file automatically, so this field is only required if it fails to do so.
+
 ## Lucid Values
 Currently, three types of lucid values can be represented as json values:
 * Integers (of any size) are represented by regular json integers
