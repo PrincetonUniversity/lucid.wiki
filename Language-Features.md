@@ -138,7 +138,7 @@ Each expression type may only use one of `memval1` and `memval2`, and only once.
 - <boolexp>: A comparison
 - <return_exp>: An arithmetic operation 
 - <cond>: A boolean combination of `b1` and `b2`.
-- <local_exp>: May either be <return_exp>, or the single variable `cell1` or `cell2`.
+- <local_exp>: Must be one of the variables `cell1`, `cell2`, `memval1`, or `memval2`.
 
 ### Three-argument memops
 Three-argument memops are used as arguments to `Array.update_complex`. They are more general than two-argument memops, and take three arguments: the value of the array cell, and two local variables. Their bodies are identical to those of four-argument memops, except that the `memval2` argument does not appear and hence may not be used. The value assigned to `cell1` will be written back to the array at the index; the value of `cell2` is ignored, except that it may be returned in the final return statement.
