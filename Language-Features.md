@@ -48,7 +48,7 @@ The declaration `global Array.t<<size>> arr = Array.create(length)` declares a n
 * `Array.update(arr, idx, getop, getarg, setop, setarg)` combines `Array.getm` and `Array.setm`: if the stored valued is `v`, it returns `getop(v, getarg)` and replaces `v` with the result of `setop(v, setarg)`.
 * `Array.update_complex(arr, idx, memop, arg1, arg2, default)` is similar to `Array.update`, but takes a three-argument memop instead of 2 two-argument memops. For full details, see the section on memops.
 
-### Counters
+### Pair Arrays
 The declaration `global PairArray.t<<size>> arr = PairArray.create(init)` declares a new paired array of length `init`, which contains two values of size `size` at each index. There is only one operation on paired arrays:
 
 * `PairArray.update(arr, idx, memop, arg1, arg2, default)` takes a 4-argument memop and applies it to the values stored in the array at `idx`, along with local values `arg1` and `arg2`. `default` is the value to return if the memop does not return a value.
