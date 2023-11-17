@@ -1,4 +1,4 @@
-**This page is out of date. For a brief description of all command line arguments to the `./dpt` and `./dptc` binaries, run `./dpt --help` or `./dptc --help`. **
+**This page is out of date. For a brief description of all command line arguments to the `./dpt` and `./dptc` binaries, run `./dpt --help` or `./dptc --help`.**
 
 This page serves to document the command-line arguments Lucid takes. 
 
