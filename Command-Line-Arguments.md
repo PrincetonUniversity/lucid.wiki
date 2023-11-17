@@ -1,4 +1,6 @@
-This page serves to document all the command-line arguments Lucid takes. Note that most of them are only useful for debugging, and that currently only the interpreter (the `dpt` executable) accepts command-line arguments.
+**This page is out of date. For a brief description of all command line arguments to the `./dpt` and `./dptc` binaries, run `./dpt --help` or `./dptc --help`. **
+
+This page serves to document the command-line arguments Lucid takes. 
 
 ## Printing
 These arguments control what and how much information Lucid prints during execution.
@@ -12,3 +14,4 @@ These arguments control what and how much information Lucid prints during execut
 ## Other
 
 - "--spec [filepath]": Contains the path to the specification file Lucid should use during interpretation. If none is provided, Lucid will automatically search for a file with the same name as the program file, but with the extension ".json" instead of ".dpt". If none is found, Lucid will skip the interpretation step.
+

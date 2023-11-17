@@ -1,6 +1,6 @@
 # Compiling to the Tofino
 
- `dptc prog.dpt -o prog_build` compiles the lucid program `prog.dpt` into a P4-tofino project in the `prog_build` directory. The three most important files in the build directory are:
+ `./dptc prog.dpt -o prog_build` compiles the lucid program `prog.dpt` into a P4-tofino project in the `prog_build` directory. The three most important files in the build directory are:
 
 - `lucid.p4` -- the P4 program.
 - `lucid.py` -- a python control script used to install compiler-generated multicast rules for event duplication (e.g., `generate_ports`). This script must be run from inside of the tofino's `bfshell` agent, e.g., with `$SDE/run_bfshell.sh -b lucid.py`.
