@@ -152,71 +152,70 @@ The declaration `global Counter<<size>> counter = Counter.create(init)` declares
 
 ### Tables
 
-Tables are like match statements that you can update dynamically at runtime by adding new branches, where each branch maps a tuple of key values to an action function. (See the section on Actions).
+Tables are like match statements that you can update dynamically at runtime by adding new branches.
 
-Lucid currently uses special syntax for tables because they are more complex than other global primitives. 
+A table is a data structure that stores a list of records. Each record in a table contains a key pattern, a data value, and a special type of function called an action. 
 
-#### Table types
+### Table Lookup
+The primary operation on a table is a lookup: 
 
-A `table_type` declaration defines a table format that can be used in subsequent table declarations.
+```ret_ty result = Table.lookup(tbl, key, arg);```
 
-The declaration:  
+This table lookup call will iterate over the records in `tbl`, finding the first one with a key pattern that matches `key`. That matching record will contain an action function and, optionally, some data. Table.lookup will call the action function, passing it the data and the `arg` parameter. If no action is found, the table will run a default action. 
 
-```c
-table_type tbl_t = {
-  key_type: (int, int);
-  arg_type: (int<16>, bool);
-  ret_type: int;
-}
+As psuedocode:
+```
+def lookup(tbl, key, arg):
+	for i in range(len(tbl.records)):
+		entry = tbl.records[i]
+		if (key == entry.key): # match!
+			data = entry.data
+			action = entry.action
+			return action(data, arg)
+	# no matches, run default action
+	return tbl.default_action(tbl.default_data, arg)
 ```
 
-declares a type of table that matches on pairs of integers and may call any action that takes an `int<16>, bool` pairs as runtime arguments and returns an `int`.
+### Table Types
+
+The Table type has 4 arguments. 
+
+`Table.t<<key_ty, data_ty, arg_ty, ret_ty>>`
+
+- `key_ty` is the type of the key that the table matches on.
+
+- `data_ty` is the type of a data value that each entry in the table stores and passes to its action when lookup is called. 
+
+- `arg_ty` is the type of the argument to the table's actions.
+
+- `ret_ty` is the return type of the table's actions.
+
+All of a table's actions must have the same data, arg, and return types. 
 
 #### Table declaration
 
-`table_create` creates a table of a given `table_type`. The declaration: 
+`Table.create` creates a table. The declaration: 
 
-`global tbl_t tbl = table_create<tbl_t>((action_constr1, action_constr2, ..., action_constrN), length, action_constrI(arg1, arg2, ..., argN));`
+`global Table.t<<key_ty, data_ty, arg_ty, ret_ty>> tbl = Table.create(sz, actions, default_action, default_data);`
 
-1. creates the table `tbl` of type `tbl_t`;
-2. stores the action constructors `action_constr1, action_constr2, ..., action_constrN` in the table's action list. The type checker requires that all action constructors create actions with the same argument and return types. 
-3. allocates `length` slots for the table's _rules_, which map a tuple of key values to action calls.
-4. calls the action constructor `action_constr1(arg1, ..., argN)` to create a default action for the table, which the table will execute when invoked with key arguments that do not match any other rules. 
+Creates the table `tbl` of type `Table.t<<key_ty, data_ty, arg_ty, ret_ty>>`, with `sz` entries that each store a key value, data value, and action function value of type `data_ty -> arg_ty -> ret_ty`. Action functions have a slightly different syntax -- see the section on Action functions for more details.
 
-#### Table match
-
-Invoke tables with the  `table_match` statement:
-
-`int result = table_match(tbl, (x, y), (z, true));`
-
-In the above statement, `x` and `y` are the keys used to find an action to execute in `tbl`, `z` and `true` are the arguments to call the action with, and `result` is the return value of the action.
+The table will also have a default entry that stores `default_action` and `default_data`, which is applied on `Table.lookup` if no other entries match.
 
 #### Table install
 
-In the interpreter, the easiest way to update a table is with the `table_install` statement:
+```Table.install(tbl, key, acn, data);```
 
-```table_install(tbl, {(x, y) -> action_constr(arg1, ..., argN)});```
+This installs an entry into `tbl` that matches on `key` and calls `acn` with first argument `data`. 
 
-This installs an entry in `tbl` that maps keys equal to `x, y` to the action constructed by `action_constr`. 
+```Table.install_ternary(tbl, key, mask, acn, data);```
+This installs a masked entry into `tbl`. A masked entry only considers the masked bits of the key at lookup time. In other words, if `Table.lookup(tbl, k, arg);` is called, the masked entry installed above will match when `key && mask == k && mask`.
 
-In this case, the table entry's pattern is an _exact_ pattern, that only matches key tuples equal to exactly `x, y`. 
-
-However, table entries can also define a _masked_ pattern that matches multiple values using the `&&&` operator: 
-
-`table_install(tbl, {(x&&&3, y&&&7) -> action_constr(arg1, ..., argN)});`
-
-This entry maps keys `(k1, k2)` to the action constructed by `action_constr` when `k1&&3 == x &&3` and `k2&&7 == y&&7`. In other words, assuming 32-bit values for k1, k2, x, and y, this entry matches when the 30 highest-order 30 bits of k1 and x are equal and the 29 highest-order bits of k2 and y are equal. 
-
-A table entry can also contain a priority, which orders the entries (lowest apply first) in case there are multiple matches. Specify an entry's priority as `p`  by prefixing it with `[p]`: 
-
-`table_install(tbl, {[p](0&&&3, 0&&&7) -> action_constr(5)});`
-
-To resolve ties between entries with equal priorities, the first entry added is chosen. If no priority is specified, an entry is given a  default priority of `50`.
 
 There are also two other ways to update a table. First, the interpreter also supports a _table install command event_. For example, including the following event in the interpreter's input event list will install the same entry as the above command: 
 
 ```json
-{"type": "command", "name":"Table.install", "args":{"table":"tbl", "key":["0<<32>> &&& 3<<32>>", "0<<32>> &&& 7<<32>>"], "action":"tbl.action_constr", "args":[5]}},
+{"type": "command", "name":"Table.install", "args":{"table":"tbl", "key":["0<<32>>"], "mask":["3<<32>>"], "action":"tbl.acn", "args":[5]}},
 ```
 
 See the section on interpreter commands for more details. 
